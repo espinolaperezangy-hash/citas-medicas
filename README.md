@@ -6,7 +6,7 @@ Aplicación web desarrollada como caso de estudio universitario para la gestión
 * **Servidor de Aplicaciones:** PHP / Apache (Desplegado en Cloud Hosting).
 * **Servidor de Base de Datos:** MySQL / phpMyAdmin.
 * **Seguridad:** Certificado SSL/TLS (HTTPS) activo.
-* **Control de Versiones:** Repositorio Git en GitHub (`https://github.com/angyperezz/EQUIPO7.git`).
+* **Control de Versiones:** Repositorio Git en GitHub (`https://github.com/espinolaperezangy-hash/citas-medicas.git`).
 
 ## 📁 Estructura del Proyecto
 ```text
