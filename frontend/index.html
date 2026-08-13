@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Consultorio Médico - Sistema de Citas</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+
+<nav>
+  <div class="brand">
+    <i class="fa-solid fa-hospital-user"></i>
+    <span>Consultorio Médico "SaludTotal"</span>
+  </div>
+  <div>
+    <button class="mode-toggle" id="btn-modo" onclick="cambiarModo()">
+      <i class="fa-solid fa-user-shield"></i> Modo Recepción
+    </button>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-icon" style="background: #e0f2fe; color: var(--primary);"><i class="fa-solid fa-calendar-days"></i></div>
+      <div><div class="kpi-val" id="kpi-total">0</div><div class="kpi-lbl">Total Horarios</div></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon" style="background: #dcfce7; color: var(--success);"><i class="fa-solid fa-circle-check"></i></div>
+      <div><div class="kpi-val" id="kpi-disponibles">0</div><div class="kpi-lbl">Disponibles</div></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon" style="background: #fee2e2; color: var(--danger);"><i class="fa-solid fa-user-check"></i></div>
+      <div><div class="kpi-val" id="kpi-reservadas">0</div><div class="kpi-lbl">Reservadas</div></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card" id="panel-crear">
+      <h2><i class="fa-solid fa-calendar-plus" style="color: var(--primary);"></i> Habilitar Horario</h2>
+      <form id="form-nueva-cita">
+        <div class="form-group">
+          <label for="especialidad">Especialidad / Área:</label>
+          <select id="especialidad" required>
+            <option value="Medicina General">Medicina General</option>
+            <option value="Odontología">Odontología</option>
+            <option value="Pediatría">Pediatría</option>
+            <option value="Nutrición">Nutrición</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fecha">Fecha de Atención:</label>
+          <input type="date" id="fecha" required>
+        </div>
+        <div class="form-group">
+          <label for="hora">Hora:</label>
+          <input type="time" id="hora" required>
+        </div>
+        <button type="submit" class="btn"><i class="fa-solid fa-plus"></i> Publicar Horario</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2><i class="fa-solid fa-notes-medical"></i> Agenda de Consultas</h2>
+      <div class="filtros">
+        <button class="btn-filtro active" onclick="filtrarCitas('todas', this)">Todas</button>
+        <button class="btn-filtro" onclick="filtrarCitas('disponibles', this)">Disponibles</button>
+        <button class="btn-filtro" onclick="filtrarCitas('ocupadas', this)">Reservadas</button>
+      </div>
+      <div id="lista-citas">Cargando agenda...</div>
+    </div>
+  </div>
+  <footer><p>Caso de Estudio — Sistema de Control y Reserva de Citas Médicas</p></footer>
+</div>
+
+<!-- Modal Reserva -->
+<div class="modal-overlay" id="modal-reserva">
+  <div class="modal">
+    <h3><i class="fa-solid fa-stethoscope"></i> Agendar Cita Médica</h3>
+    <form id="form-confirmar-reserva">
+      <div class="form-group"><label>Nombre Completo *</label><input type="text" id="res-nombre" required></div>
+      <div class="form-group"><label>Teléfono / WhatsApp *</label><input type="tel" id="res-telefono" required></div>
+      <div class="form-group"><label>Correo Electrónico</label><input type="email" id="res-correo"></div>
+      <div class="form-group"><label>Motivo de Consulta</label><input type="text" id="res-motivo"></div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-secundario" onclick="cerrarModal('modal-reserva')">Cancelar</button>
+        <button type="submit" class="btn">Confirmar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Ticket -->
+<div class="modal-overlay" id="modal-ticket">
+  <div class="modal" style="text-align: center;">
+    <i class="fa-solid fa-circle-check" style="font-size: 3rem; color: var(--success);"></i>
+    <h3 style="margin-top: 10px;">¡Cita Confirmada!</h3>
+    <div class="ticket">
+      <div class="ticket-folio" id="t-folio">MED-0000</div>
+      <p><strong id="t-nombre">Paciente</strong></p>
+      <p id="t-servicio" style="color: var(--primary); font-weight: 700; margin-top: 5px;"></p>
+      <p id="t-fecha-hora" style="font-size: 0.85rem; color: var(--text-muted); margin-top: 5px;"></p>
+    </div>
+    <div class="modal-buttons">
+      <button class="btn-secundario" onclick="cerrarModal('modal-ticket')">Cerrar</button>
+      <button class="btn" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimir</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API_URL = '../backend/api.php';
+  let citasGlobales = [];
+  let citaSeleccionada = null;
+  let modoRecepcion = true;
+
+  document.getElementById('fecha').valueAsDate = new Date();
+
+  async function cargarCitas() {
+    try {
+      const res = await fetch(API_URL);
+      const data = await res.json();
+      citasGlobales = data.citas;
+      actualizarKPIs(citasGlobales);
+      renderizarCitas(citasGlobales);
+    } catch (err) {
+      document.getElementById('lista-citas').innerHTML = '<p style="color: var(--danger);">Error al cargar las citas de la base de datos.</p>';
+    }
+  }
+
+  function actualizarKPIs(citas) {
+    const total = citas.length;
+    const disponibles = citas.filter(c => c.disponible == 1).length;
+    document.getElementById('kpi-total').innerText = total;
+    document.getElementById('kpi-disponibles').innerText = disponibles;
+    document.getElementById('kpi-reservadas').innerText = total - disponibles;
+  }
+
+  function renderizarCitas(citas) {
+    const contenedor = document.getElementById('lista-citas');
+    contenedor.innerHTML = '';
+    if (citas.length === 0) {
+      contenedor.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 20px;">No hay citas registradas.</p>';
+      return;
+    }
+    citas.forEach(cita => {
+      const esDisponible = cita.disponible == 1;
+      const div = document.createElement('div');
+      div.className = `cita-item ${!esDisponible ? 'ocupado' : ''}`;
+      
+      let detallePaciente = '';
+      if (!esDisponible && modoRecepcion) {
+        detallePaciente = `<span class="cita-usuario"><i class="fa-solid fa-user-doctor"></i> ${cita.nombre_usuario} (${cita.telefono})</span>`;
+      }
+
+      div.innerHTML = `
+        <div class="cita-info">
+          <span class="cita-especialidad">${cita.especialidad}</span>
+          <span class="cita-fecha">${cita.fecha}</span>
+          <span class="cita-hora"><i class="fa-regular fa-clock"></i> ${cita.hora}</span>
+          ${detallePaciente}
+        </div>
+        <div class="acciones-cita">
+          ${esDisponible ? `<button class="btn-reservar" onclick='abrirModalReserva(${JSON.stringify(cita)})'>Reservar</button>` : `<span class="badge-reservado">Reservada</span>`}
+          ${modoRecepcion ? `<button class="btn-eliminar" onclick="eliminarCita(${cita.id})"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+        </div>
+      `;
+      contenedor.appendChild(div);
+    });
+  }
+
+  function cambiarModo() {
+    modoRecepcion = !modoRecepcion;
+    document.getElementById('btn-modo').innerHTML = modoRecepcion ? '<i class="fa-solid fa-user-shield"></i> Modo Recepción' : '<i class="fa-solid fa-user"></i> Modo Paciente';
+    document.getElementById('panel-crear').style.display = modoRecepcion ? 'block' : 'none';
+    renderizarCitas(citasGlobales);
+  }
+
+  function filtrarCitas(tipo, btn) {
+    document.querySelectorAll('.btn-filtro').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (tipo === 'todas') renderizarCitas(citasGlobales);
+    if (tipo === 'disponibles') renderizarCitas(citasGlobales.filter(c => c.disponible == 1));
+    if (tipo === 'ocupadas') renderizarCitas(citasGlobales.filter(c => c.disponible == 0));
+  }
+
+  function abrirModalReserva(cita) {
+    citaSeleccionada = cita;
+    document.getElementById('form-confirmar-reserva').reset();
+    document.getElementById('modal-reserva').style.display = 'flex';
+  }
+
+  function cerrarModal(id) { document.getElementById(id).style.display = 'none'; }
+
+  document.getElementById('form-confirmar-reserva').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nombre = document.getElementById('res-nombre').value.trim();
+    const telefono = document.getElementById('res-telefono').value.trim();
+    const correo = document.getElementById('res-correo').value.trim();
+    const motivo = document.getElementById('res-motivo').value.trim();
+
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reservar', id: citaSeleccionada.id, nombre, telefono, correo, motivo })
+    });
+    const data = await res.json();
+    if (data.error) alert(data.error);
+    else {
+      cerrarModal('modal-reserva');
+      document.getElementById('t-folio').innerText = data.folio;
+      document.getElementById('t-nombre').innerText = nombre;
+      document.getElementById('t-servicio').innerText = citaSeleccionada.especialidad;
+      document.getElementById('t-fecha-hora').innerText = `${citaSeleccionada.fecha} a las ${citaSeleccionada.hora}`;
+      document.getElementById('modal-ticket').style.display = 'flex';
+      cargarCitas();
+    }
+  });
+
+  async function eliminarCita(id) {
+    if (!confirm("¿Eliminar esta cita?")) return;
+    await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'eliminar', id }) });
+    cargarCitas();
+  }
+
+  document.getElementById('form-nueva-cita').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const especialidad = document.getElementById('especialidad').value;
+    const fecha = document.getElementById('fecha').value;
+    const hora = document.getElementById('hora').value;
+
+    await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'crear', fecha, hora, especialidad })
+    });
+    cargarCitas();
+  });
+
+  cargarCitas();
+</script>
+</body>
+</html>
